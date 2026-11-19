@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import QRCode from 'qrcode/lib/core/qrcode.js';
 import SvgTag from 'qrcode/lib/renderer/svg-tag.js';
+import { PAGE, langForRequest } from '../public/js/lang.js';
 
 // 线上版本的信令服务器（Cloudflare Workers + Durable Objects），接口与 server/app.js 完全一致，前端无需区分。
 // 每个分享会话是一个 Durable Object：保存分享者密钥、管理双方的 WebSocket、转发建立直连的信令。
@@ -62,17 +63,31 @@ export default {
 
     // 首页和加入页是同一个页面，补上安全响应头
     if (pathname === '/' || VIEWER_PAGE.test(pathname)) {
-      // 静态资源默认把 /index.html 重定向到 /，所以直接取 /
-      const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
-      // 分享卡片的缩略图要写完整网址，有的抓取方不认相对路径
-      const withImage = new HTMLRewriter()
+      // 静态资源默认把 /index.html 重定向到 /，所以直接取 /。
+      // 不带 If-None-Match 等条件：静态文件的 ETag 不分语言，浏览器带着另一种语言的缓存来问时，会拿到 304，接着显示那种语言的标题
+      const assetRequest = new Request(new URL('/', url), request);
+      assetRequest.headers.delete('If-None-Match');
+      assetRequest.headers.delete('If-Modified-Since');
+      const page = await env.ASSETS.fetch(assetRequest);
+      const lang = langForRequest(url.searchParams.get('lang'), request.headers.get('Accept-Language'));
+      const rewriter = new HTMLRewriter()
+        // 分享卡片的缩略图要写完整网址，有的抓取方不认相对路径
         .on('meta[property="og:image"]', {
           element(el) {
             el.setAttribute('content', new URL(el.getAttribute('content'), url.origin).href);
           },
-        })
-        .transform(page);
-      return withHeaders(new Response(withImage.body, withImage), { 'Cache-Control': 'no-cache' });
+        });
+      // 标签页标题一开始就用浏览器的语言，不等脚本加载完再换
+      if (lang) {
+        rewriter
+          .on('html', { element: (el) => el.setAttribute('lang', PAGE[lang].htmlLang) })
+          .on('title', { element: (el) => el.setInnerContent(PAGE[lang].title) });
+      }
+      const rewritten = rewriter.transform(page);
+      const response = new Response(rewritten.body, rewritten);
+      response.headers.delete('ETag');
+      response.headers.delete('Last-Modified');
+      return withHeaders(response, { 'Cache-Control': 'no-cache', Vary: 'Accept-Language' });
     }
     return env.ASSETS.fetch(request);
   },

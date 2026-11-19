@@ -208,6 +208,12 @@ test('页面与二维码', async () => {
   const qr = await fetch(`${base}/api/sessions/${id}/qr?u=0`);
   assert.equal(qr.headers.get('content-type'), 'image/svg+xml');
   assert.match(await qr.text(), /^<svg/);
+  // 标签页标题按浏览器语言，?lang= 优先
+  const title = async (path, acceptLanguage) =>
+    (await (await fetch(base + path, { headers: { 'Accept-Language': acceptLanguage } })).text()).match(/<title>([^<]*)<\/title>/)?.[1];
+  assert.equal(await title('/', 'en-US,en;q=0.9'), 'Together Album');
+  assert.equal(await title(`/v/${id}`, 'zh-CN,zh;q=0.9'), '一起翻相册');
+  assert.equal(await title('/?lang=zh', 'en-US'), '一起翻相册');
   assert.equal((await fetch(`${base}/../server/app.js`)).status, 404);
   assert.equal((await fetch(`${base}/%2e%2e/package.json`)).status, 404);
 });

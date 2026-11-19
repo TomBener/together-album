@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { lanAddresses } from './network.js';
+import { PAGE, langForRequest } from '../public/js/lang.js';
 
 // 服务器只做“信令”：帮两端交换建立 WebRTC 直连所需的连接信息（SDP、ICE 候选）。
 // 照片从分享者的浏览器经加密数据通道直接发到观看者，不经过这里，也不落盘。
@@ -108,7 +109,10 @@ export function createApp({
     if (pathname.startsWith('/api/')) return handleApi(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
     if (pathname === '/healthz') return sendText(res, 200, 'ok');
-    if (pathname === '/' || VIEWER_PAGE.test(pathname)) return serveStatic(req, res, '/index.html', shareImageFor(req));
+    if (pathname === '/' || VIEWER_PAGE.test(pathname)) {
+      res.setHeader('Vary', 'Accept-Language');
+      return serveStatic(req, res, '/index.html', rewritePage(req, url));
+    }
     return serveStatic(req, res, pathname);
   }
 
@@ -342,12 +346,22 @@ export function createApp({
 
   // ---- 静态文件 ----
 
-  // 分享卡片的缩略图要写完整网址，有的抓取方不认相对路径
-  function shareImageFor(req) {
+  function rewritePage(req, url) {
     const origin = requestOrigin(req) ?? publicUrl;
-    if (!origin) return null;
-    return (html) =>
-      html.replace(/(<meta property="og:image" content=")([^"]*)"/, (_, start, src) => `${start}${new URL(src, origin).href}"`);
+    const lang = langForRequest(url.searchParams.get('lang'), req.headers['accept-language']);
+    return (html) => {
+      // 分享卡片的缩略图要写完整网址，有的抓取方不认相对路径
+      if (origin) {
+        html = html.replace(/(<meta property="og:image" content=")([^"]*)"/, (_, start, src) => `${start}${new URL(src, origin).href}"`);
+      }
+      // 标签页标题一开始就用浏览器的语言，不等脚本加载完再换
+      if (lang) {
+        html = html
+          .replace(/<html lang="[^"]*">/, `<html lang="${PAGE[lang].htmlLang}">`)
+          .replace(/<title>[^<]*<\/title>/, `<title>${PAGE[lang].title}</title>`);
+      }
+      return html;
+    };
   }
 
   async function serveStatic(req, res, pathname, rewrite = null) {

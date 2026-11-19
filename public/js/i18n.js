@@ -1,8 +1,10 @@
-// 界面文字。网址带 ?lang=en 或 ?lang=zh 时用指定的语言；否则按浏览器的语言偏好依次找中文或英文，都没有时用英文。
+// 界面文字。网址带 ?lang=en 或 ?lang=zh 时用指定的语言；否则按浏览器的语言偏好依次找中文或英文，都没有时用英文（规则在 lang.js）。
 // 页面里的静态文字用 data-i18n（文字）、data-i18n-label（aria-label）、data-i18n-alt（alt）标出键名，由 localize() 填上。
 
+import { PAGE, matchLang, pickLang } from './lang.js';
+
 const zh = {
-  appName: '一起翻相册',
+  appName: PAGE.zh.title,
   lede: '挑几张照片，朋友扫码就能在自己的屏幕上和你同步翻看，不用把手机递过去。不在身边的话，发个链接也行。',
   pick: '选择照片，开始分享',
   promiseEncrypted: '全程加密',
@@ -114,7 +116,7 @@ const zh = {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const en = {
-  appName: 'Together Album',
+  appName: PAGE.en.title,
   lede: 'Pick a few photos, and friends scan a code to flip through them with you on their own screens. No passing your phone around. Not in the same room? Just send them the link.',
   pick: 'Choose photos to share',
   promiseEncrypted: 'Encrypted end to end',
@@ -221,21 +223,8 @@ const en = {
   connectingPeer: 'Connecting to the sharer…',
 };
 
-function match(tag) {
-  if (/^zh\b/i.test(tag)) return 'zh';
-  if (/^en\b/i.test(tag)) return 'en';
-  return null;
-}
-
-function browserLang() {
-  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
-    if (match(tag)) return match(tag);
-  }
-  return 'en';
-}
-
-const forced = match(new URLSearchParams(location.search).get('lang') ?? '');
-export const lang = forced ?? browserLang();
+const forced = matchLang(new URLSearchParams(location.search).get('lang') ?? '');
+export const lang = pickLang(forced, navigator.languages?.length ? navigator.languages : [navigator.language]);
 // 页面内的链接带上它，指定过的语言不会在跳转后变回浏览器语言。发给朋友的加入链接不带，朋友按自己的浏览器
 export const langQuery = forced ? `?lang=${forced}` : '';
 const strings = lang === 'zh' ? zh : en;
@@ -246,7 +235,7 @@ export function t(key, ...args) {
 }
 
 export function localize() {
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.documentElement.lang = PAGE[lang].htmlLang;
   document.title = t('appName');
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));

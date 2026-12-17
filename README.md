@@ -40,7 +40,7 @@ Configure with the environment variables `PORT`, `HOST`, `PUBLIC_URL` and `ICE_S
 ## Deploy to Cloudflare
 
 ```bash
-echo 'ALBUM_DOMAIN=album.example.com' > .env   # custom domain; without it, only the workers.dev address is used
+echo 'ALBUM_DOMAIN=album.example.com' > .env   # custom domain (comma-separate several); without it, only the workers.dev address is used
 cf auth login
 npm run deploy
 ```

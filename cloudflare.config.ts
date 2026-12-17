@@ -1,13 +1,16 @@
 import { bindings, defineConfig, exports } from "cf/config";
 
 // 线上部署：cf deploy。静态资源目录在 wrangler.config.ts 里（public/）。
-// 自定义域名写在 .env 的 ALBUM_DOMAIN 里，不提交到仓库；没有时只用 workers.dev 地址。
+// 自定义域名写在 .env 的 ALBUM_DOMAIN 里（多个用逗号隔开），不提交到仓库；没有时只用 workers.dev 地址。
 try {
 	process.loadEnvFile();
 } catch (error) {
 	if ((error as { code?: string }).code !== "ENOENT") throw error;
 }
-const domain = process.env.ALBUM_DOMAIN;
+const domains = (process.env.ALBUM_DOMAIN ?? "")
+	.split(",")
+	.map((d) => d.trim())
+	.filter(Boolean);
 
 export default defineConfig({
 	worker: {
@@ -24,7 +27,7 @@ export default defineConfig({
 		assets: {
 			runWorkerFirst: ["/", "/v/*", "/api/*", "/healthz"],
 		},
-		domains: domain ? [domain] : [],
+		domains,
 		env: {
 			SESSIONS: bindings.durableObject({
 				worker: "together-album",
